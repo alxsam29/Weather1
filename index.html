@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vremea — România</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --card-bg: rgba(255,255,255,0.06);
+  --card-border: rgba(255,255,255,0.12);
+  --text-primary: #f0f4ff;
+  --text-muted: rgba(200,215,255,0.6);
+  --accent: #4fa3ff;
+  --accent2: #a78bfa;
+}
+body { font-family: 'DM Sans', sans-serif; background: #0a1628; color: var(--text-primary); min-height: 100vh; overflow-x: hidden; }
+.sky { position: fixed; inset: 0; z-index: 0; background: radial-gradient(ellipse at 30% 20%, #0d2a5e 0%, #0a1628 50%, #060d1a 100%); transition: background 2s ease; }
+.sky.day-mode { background: radial-gradient(ellipse at 60% 10%, #1a6bbf 0%, #0d4a9e 40%, #0a1628 100%); }
+.stars { position: fixed; inset: 0; z-index: 1; pointer-events: none; transition: opacity 2s; }
+.star { position: absolute; background: white; border-radius: 50%; animation: twinkle var(--dur,3s) ease-in-out infinite var(--delay,0s); }
+@keyframes twinkle { 0%,100%{opacity:var(--base-opacity,0.6);transform:scale(1)} 50%{opacity:1;transform:scale(1.3)} }
+.clouds { position: fixed; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; }
+.cloud { position: absolute; background: rgba(255,255,255,0.06); border-radius: 50px; filter: blur(20px); animation: drift linear infinite; }
+@keyframes drift { from{transform:translateX(-200px)} to{transform:translateX(calc(100vw + 200px))} }
+.container { position: relative; z-index: 10; max-width: 700px; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+
+/* SEARCH */
+.search-bar { display: flex; gap: 0.5rem; margin-bottom: 2rem; }
+.search-input-wrap { flex: 1; position: relative; }
+.search-input { width: 100%; background: rgba(255,255,255,0.08); border: 1px solid var(--card-border); color: var(--text-primary); padding: 0.65rem 1rem 0.65rem 2.5rem; border-radius: 50px; font-size: 0.9rem; font-family: 'DM Sans',sans-serif; outline: none; transition: border-color 0.2s, background 0.2s; }
+.search-input::placeholder { color: var(--text-muted); }
+.search-input:focus { border-color: rgba(79,163,255,0.6); background: rgba(255,255,255,0.11); }
+.search-icon { position: absolute; left: 0.85rem; top: 50%; transform: translateY(-50%); font-size: 0.9rem; pointer-events: none; opacity: 0.6; }
+.search-btn { background: var(--accent); border: none; color: white; padding: 0 1.2rem; border-radius: 50px; cursor: pointer; font-size: 0.85rem; font-family: 'DM Sans',sans-serif; font-weight: 500; transition: opacity 0.2s, transform 0.15s; white-space: nowrap; }
+.search-btn:hover { opacity: 0.85; transform: scale(1.03); }
+.search-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+.suggestions { position: absolute; top: calc(100% + 6px); left: 0; right: 0; background: #0f1e3a; border: 1px solid var(--card-border); border-radius: 16px; overflow: hidden; z-index: 100; display: none; }
+.suggestions.visible { display: block; }
+.suggestion-item { padding: 0.65rem 1rem; cursor: pointer; font-size: 0.85rem; display: flex; align-items: center; gap: 0.5rem; transition: background 0.15s; }
+.suggestion-item:hover { background: rgba(79,163,255,0.12); }
+.suggestion-item .s-icon { font-size: 0.8rem; opacity: 0.6; }
+.suggestion-item .s-country { font-size: 0.72rem; color: var(--text-muted); margin-left: auto; }
+.search-error { font-size: 0.78rem; color: #f87171; margin-top: 0.4rem; padding-left: 1rem; display: none; }
+.search-error.visible { display: block; }
+
+/* HEADER */
+.header { text-align: center; margin-bottom: 1.75rem; }
+.city-name { font-family: 'Syne', sans-serif; font-weight: 800; font-size: clamp(2.5rem,8vw,4.5rem); letter-spacing: -2px; line-height: 1; background: linear-gradient(135deg,#ffffff 30%,#4fa3ff 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; margin-bottom: 0.25rem; transition: opacity 0.3s; }
+.country { font-size: 0.85rem; letter-spacing: 4px; text-transform: uppercase; color: var(--text-muted); font-weight: 500; }
+
+/* LOADING */
+.loading-overlay { text-align: center; padding: 3rem 0; display: none; }
+.loading-overlay.visible { display: block; }
+.loading-spinner { width: 36px; height: 36px; border: 2px solid rgba(255,255,255,0.1); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto 1rem; }
+@keyframes spin { to{transform:rotate(360deg)} }
+.content { transition: opacity 0.3s; }
+.content.fading { opacity: 0; }
+
+/* MAIN CARD */
+.main-card { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 28px; padding: 2rem 2rem 1.5rem; backdrop-filter: blur(20px); margin-bottom: 1rem; position: relative; overflow: hidden; cursor: pointer; transition: border-color 0.2s; text-decoration: none; display: block; color: inherit; }
+.main-card:hover { border-color: rgba(79,163,255,0.5); }
+.gw-badge { position:absolute; top:1rem; right:1rem; font-size:0.68rem; color:var(--accent); border:1px solid rgba(79,163,255,0.35); border-radius:20px; padding:3px 10px; opacity:0; transition:opacity 0.2s; display:flex; align-items:center; gap:4px; background: rgba(0,0,0,0.3); }
+.main-card:hover .gw-badge { opacity:1; }
+.main-card::before { content:''; position:absolute; top:-60px; right:-60px; width:200px; height:200px; background:radial-gradient(circle,rgba(79,163,255,0.12) 0%,transparent 70%); pointer-events:none; }
+.weather-main { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.temperature { font-family: 'Syne', sans-serif; font-weight: 700; font-size: clamp(4rem,15vw,7rem); line-height: 1; letter-spacing: -3px; color: #fff; }
+.temp-unit-toggle { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
+.unit-btn { background: none; border: 1px solid rgba(255,255,255,0.2); color: var(--text-muted); padding: 4px 12px; border-radius: 20px; cursor: pointer; font-size: 0.8rem; font-family: 'DM Sans',sans-serif; transition: all 0.2s; }
+.unit-btn.active { background: var(--accent); border-color: var(--accent); color: white; }
+.weather-icon-block { text-align: center; }
+.weather-icon { font-size: 5rem; line-height: 1; display: block; filter: drop-shadow(0 0 20px rgba(79,163,255,0.3)); animation: float 4s ease-in-out infinite; }
+@keyframes float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-10px)} }
+.condition-text { font-size: 0.9rem; color: var(--text-muted); margin-top: 0.4rem; text-align: center; }
+.divider { height: 1px; background: var(--card-border); margin: 1.5rem 0; }
+.stats-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(120px,1fr)); gap: 1rem; }
+.stat { text-align: center; }
+.stat-icon { font-size: 1.3rem; margin-bottom: 0.3rem; display: block; }
+.stat-value { font-family: 'Syne',sans-serif; font-weight: 700; font-size: 1.2rem; }
+.stat-label { font-size: 0.72rem; color: var(--text-muted); letter-spacing: 1px; text-transform: uppercase; margin-top: 0.15rem; }
+
+/* SUN/MOON */
+.sun-moon-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 1rem; }
+.sun-moon-card { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 20px; padding: 1.1rem 1.25rem; backdrop-filter: blur(10px); cursor: pointer; transition: border-color 0.2s, transform 0.15s; text-decoration: none; display: block; color: inherit; }
+.sun-moon-card:hover { border-color: rgba(79,163,255,0.5); transform: translateY(-2px); }
+.sun-moon-title { font-size: 0.68rem; letter-spacing: 2px; text-transform: uppercase; color: var(--text-muted); margin-bottom: 0.75rem; font-weight: 500; }
+.sun-times { display: flex; flex-direction: column; gap: 0.2rem; flex: 1; }
+.sun-time-item { display: flex; justify-content: space-between; align-items: center; font-size: 0.82rem; }
+.sun-time-label { color: var(--text-muted); }
+.sun-time-val { font-family: 'Syne',sans-serif; font-weight: 700; font-size: 0.95rem; }
+.daylight-bar { margin-top: 0.75rem; height: 4px; background: rgba(255,255,255,0.1); border-radius: 2px; overflow: hidden; }
+.daylight-fill { height: 100%; background: linear-gradient(90deg,#f59e0b,#fbbf24); border-radius: 2px; transition: width 0.5s; }
+.daylight-label { font-size: 0.68rem; color: var(--text-muted); margin-top: 0.3rem; text-align: center; }
+.moon-content { display: flex; align-items: center; gap: 1rem; }
+.moon-svg { flex-shrink: 0; }
+.moon-phase-name { font-family: 'Syne',sans-serif; font-weight: 700; font-size: 1rem; margin-bottom: 0.2rem; }
+.moon-illumination { font-size: 0.78rem; color: var(--text-muted); }
+.moon-next { font-size: 0.72rem; color: var(--accent2); margin-top: 0.4rem; }
+
+/* HOURLY 48h */
+.hourly-section { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 24px; padding: 1.25rem; backdrop-filter: blur(20px); margin-bottom: 1rem; overflow: hidden; }
+.hourly-tabs { display: flex; gap: 0.5rem; margin-bottom: 1.25rem; flex-wrap: wrap; }
+.htab { background: none; border: 1px solid var(--card-border); color: var(--text-muted); padding: 5px 14px; border-radius: 20px; cursor: pointer; font-size: 0.75rem; font-family: 'DM Sans',sans-serif; transition: all 0.2s; }
+.htab.active { background: var(--accent); border-color: var(--accent); color: white; }
+.hourly-scroll { overflow-x: auto; padding-bottom: 0.5rem; }
+.hourly-scroll::-webkit-scrollbar { height: 3px; }
+.hourly-scroll::-webkit-scrollbar-track { background: rgba(255,255,255,0.05); border-radius: 3px; }
+.hourly-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 3px; }
+.hourly-track { display: flex; gap: 0.5rem; min-width: max-content; padding: 0.25rem 0; }
+.hour-card { background: rgba(255,255,255,0.04); border: 1px solid var(--card-border); border-radius: 14px; padding: 0.75rem 0.6rem; text-align: center; min-width: 68px; transition: background 0.2s,border-color 0.2s,transform 0.15s; cursor: default; display: inline-block; color: inherit; }
+.hour-card.now { background: rgba(79,163,255,0.15); border-color: rgba(79,163,255,0.4); }
+.hour-card:hover { background: rgba(255,255,255,0.09); }
+.hour-time { font-size: 0.68rem; color: var(--text-muted); margin-bottom: 0.4rem; font-weight: 500; }
+.hour-icon { font-size: 1.3rem; display: block; margin: 0.2rem 0; }
+.hour-temp { font-family: 'Syne',sans-serif; font-weight: 700; font-size: 0.95rem; }
+.hour-sub { font-size: 0.65rem; color: var(--text-muted); margin-top: 0.2rem; }
+.hour-sub.rain { color: var(--accent); }
+
+/* FORECAST 5d */
+.forecast-row { display: grid; grid-template-columns: repeat(5,1fr); gap: 0.75rem; margin-bottom: 0; }
+.forecast-card { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 18px; padding: 1rem 0.5rem; text-align: center; backdrop-filter: blur(10px); transition: background 0.2s, border-color 0.2s, transform 0.15s; cursor: pointer; display: block; color: inherit; }
+.forecast-card:hover { background: rgba(255,255,255,0.1); border-color: rgba(79,163,255,0.45); transform: translateY(-2px); }
+.forecast-card.active { background: rgba(79,163,255,0.18); border-color: rgba(79,163,255,0.7); transform: translateY(-3px); }
+.forecast-day { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 1.5px; color: var(--text-muted); margin-bottom: 0.5rem; font-weight: 500; }
+.forecast-card.active .forecast-day { color: var(--accent); }
+.forecast-icon { font-size: 1.6rem; display: block; margin: 0.25rem 0; }
+.forecast-high { font-family: 'Syne',sans-serif; font-weight: 700; font-size: 1.1rem; }
+.forecast-low { font-size: 0.78rem; color: var(--text-muted); margin-top: 0.1rem; }
+.forecast-rain { font-size: 0.72rem; color: var(--accent); margin-top: 0.3rem; display: flex; align-items: center; justify-content: center; gap: 2px; }
+
+/* DAY DETAIL PANEL */
+.day-detail { background: var(--card-bg); border: 1px solid rgba(79,163,255,0.3); border-radius: 20px; padding: 1.25rem; backdrop-filter: blur(20px); margin-top: 0.75rem; margin-bottom: 1rem; animation: slide-in 0.3s cubic-bezier(0.22,1,0.36,1); }
+@keyframes slide-in { from{opacity:0;transform:translateY(-8px)} to{opacity:1;transform:translateY(0)} }
+.day-detail-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem; }
+.day-detail-title { font-family: 'Syne',sans-serif; font-weight: 700; font-size: 1.05rem; display: flex; align-items: center; gap: 0.5rem; }
+.day-detail-close { background: none; border: 1px solid var(--card-border); color: var(--text-muted); width: 28px; height: 28px; border-radius: 50%; cursor: pointer; font-size: 0.85rem; display: flex; align-items: center; justify-content: center; transition: all 0.2s; flex-shrink: 0; }
+.day-detail-close:hover { border-color: var(--accent); color: var(--accent); }
+.day-detail-stats { display: grid; grid-template-columns: repeat(3,1fr); gap: 0.6rem; margin-bottom: 1rem; }
+.dd-stat { background: rgba(255,255,255,0.04); border-radius: 12px; padding: 0.6rem 0.5rem; text-align: center; }
+.dd-stat-val { font-family: 'Syne',sans-serif; font-weight: 700; font-size: 0.95rem; }
+.dd-stat-label { font-size: 0.65rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; margin-top: 0.15rem; }
+.day-detail-scroll { overflow-x: auto; padding-bottom: 0.5rem; }
+.day-detail-scroll::-webkit-scrollbar { height: 3px; }
+.day-detail-scroll::-webkit-scrollbar-track { background: rgba(255,255,255,0.05); border-radius: 3px; }
+.day-detail-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 3px; }
+.day-detail-track { display: flex; gap: 0.4rem; min-width: max-content; padding: 0.25rem 0; }
+.dd-hour { background: rgba(255,255,255,0.04); border: 1px solid var(--card-border); border-radius: 12px; padding: 0.65rem 0.55rem; text-align: center; min-width: 62px; }
+.dd-hour.current-hour { background: rgba(79,163,255,0.15); border-color: rgba(79,163,255,0.4); }
+.dd-hour-time { font-size: 0.65rem; color: var(--text-muted); margin-bottom: 0.3rem; }
+.dd-hour-icon { font-size: 1.15rem; display: block; margin: 0.15rem 0; }
+.dd-hour-temp { font-family: 'Syne',sans-serif; font-weight: 700; font-size: 0.88rem; }
+.dd-hour-rain { font-size: 0.6rem; color: var(--accent); margin-top: 0.15rem; }
+.dd-hour-wind { font-size: 0.6rem; color: var(--text-muted); margin-top: 0.1rem; }
+
+/* INFO BAR */
+.info-bar { display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 1.25rem; background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 14px; backdrop-filter: blur(10px); }
+.last-update { font-size: 0.75rem; color: var(--text-muted); display: flex; align-items: center; gap: 6px; }
+.live-dot { width: 7px; height: 7px; background: #34d399; border-radius: 50%; display: inline-block; animation: pulse 2s ease-in-out infinite; }
+@keyframes pulse { 0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(52,211,153,0.4)} 50%{opacity:0.7;box-shadow:0 0 0 5px rgba(52,211,153,0)} }
+.refresh-btn { background: none; border: 1px solid var(--card-border); color: var(--text-muted); padding: 5px 14px; border-radius: 20px; cursor: pointer; font-size: 0.75rem; font-family: 'DM Sans',sans-serif; transition: all 0.2s; display: flex; align-items: center; gap: 5px; }
+.refresh-btn:hover { border-color: var(--accent); color: var(--accent); }
+.refresh-btn.spinning svg { animation: spin 0.8s linear infinite; }
+.section-label { font-size: 0.7rem; letter-spacing: 2.5px; text-transform: uppercase; color: var(--text-muted); margin-bottom: 0.75rem; font-weight: 500; }
+
+@media (max-width:480px) {
+  .forecast-row{gap:0.4rem} .forecast-card{padding:0.75rem 0.25rem} .forecast-day{font-size:0.6rem} .forecast-high{font-size:0.95rem}
+  .weather-main{justify-content:center;text-align:center} .sun-moon-bar{grid-template-columns:1fr}
+  .day-detail-stats{grid-template-columns:repeat(3,1fr)}
+}
+
+/* WELCOME SCREEN */
+#welcome-screen { position: fixed; inset: 0; z-index: 500; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 2rem 1.5rem; background: radial-gradient(ellipse at 20% 30%, #0d2a5e 0%, #080f1e 45%, #03070f 100%); overflow-y: auto; transition: opacity 0.5s ease; }
+#welcome-screen.hiding { opacity: 0; pointer-events: none; }
+#welcome-screen::before { content: ''; position: fixed; inset: 0; background-image: radial-gradient(circle at 15% 85%, rgba(79,163,255,0.08) 0%, transparent 40%), radial-gradient(circle at 85% 15%, rgba(167,139,250,0.07) 0%, transparent 40%), radial-gradient(circle at 50% 50%, rgba(79,163,255,0.04) 0%, transparent 60%); pointer-events: none; }
+.welcome-inner { width: 100%; max-width: 580px; animation: card-in 0.65s cubic-bezier(0.22,1,0.36,1) both; }
+@keyframes card-in { from{opacity:0;transform:translateY(24px)} to{opacity:1;transform:translateY(0)} }
+.welcome-icon { font-size: 3.2rem; display: block; text-align: center; margin-bottom: 1rem; animation: float 4s ease-in-out infinite; }
+.welcome-title { font-family: 'Syne', sans-serif; font-weight: 800; font-size: clamp(2rem,7vw,3rem); letter-spacing: -1.5px; text-align: center; background: linear-gradient(135deg,#ffffff 30%,#4fa3ff 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; margin-bottom: 0.4rem; line-height: 1.1; }
+.welcome-sub { text-align: center; color: var(--text-muted); font-size: 0.9rem; margin-bottom: 2.25rem; }
+.w-search-wrap { position: relative; margin-bottom: 0.6rem; }
+.w-search-icon { position: absolute; left: 1.1rem; top: 50%; transform: translateY(-50%); font-size: 1rem; pointer-events: none; opacity: 0.5; }
+.w-search-input { width: 100%; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.15); color: var(--text-primary); padding: 0.95rem 1rem 0.95rem 3rem; border-radius: 14px; font-size: 1rem; font-family: 'DM Sans', sans-serif; outline: none; transition: border-color 0.2s, background 0.2s; }
+.w-search-input::placeholder { color: var(--text-muted); }
+.w-search-input:focus { border-color: rgba(79,163,255,0.6); background: rgba(255,255,255,0.09); }
+.w-suggestions { background: #080f20; border: 1px solid var(--card-border); border-radius: 14px; overflow: hidden; display: none; margin-top: 4px; }
+.w-suggestions.visible { display: block; }
+.w-sug-item { display: flex; align-items: center; gap: 0.65rem; padding: 0.8rem 1.1rem; cursor: pointer; font-size: 0.88rem; transition: background 0.15s; border-bottom: 1px solid rgba(255,255,255,0.05); }
+.w-sug-item:last-child { border-bottom: none; }
+.w-sug-item:hover { background: rgba(79,163,255,0.1); }
+.w-sug-name { font-weight: 500; }
+.w-sug-region { font-size: 0.75rem; color: var(--text-muted); margin-left: auto; }
+.w-divider { display: flex; align-items: center; gap: 0.75rem; margin: 1.5rem 0 1.1rem; color: var(--text-muted); font-size: 0.72rem; letter-spacing: 1.5px; text-transform: uppercase; }
+.w-divider::before, .w-divider::after { content: ''; flex: 1; height: 1px; background: rgba(255,255,255,0.08); }
+.w-quick-label { font-size: 0.65rem; letter-spacing: 2.5px; text-transform: uppercase; color: var(--text-muted); margin-bottom: 0.7rem; }
+.w-chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.w-chip { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); color: var(--text-primary); padding: 0.5rem 1rem; border-radius: 10px; font-size: 0.82rem; font-family: 'DM Sans', sans-serif; cursor: pointer; transition: background 0.15s, border-color 0.15s, transform 0.1s; display: flex; align-items: center; gap: 0.4rem; }
+.w-chip:hover { background: rgba(79,163,255,0.12); border-color: rgba(79,163,255,0.45); transform: translateY(-1px); }
+.w-locate-btn { display: flex; align-items: center; justify-content: center; gap: 0.5rem; width: 100%; background: rgba(79,163,255,0.1); border: 1px solid rgba(79,163,255,0.3); color: var(--accent); padding: 0.85rem; border-radius: 14px; font-size: 0.9rem; font-family: 'DM Sans', sans-serif; cursor: pointer; margin-top: 1.25rem; transition: background 0.2s, border-color 0.2s; }
+.w-locate-btn:hover { background: rgba(79,163,255,0.18); border-color: rgba(79,163,255,0.55); }
+.w-locate-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.w-error { font-size: 0.8rem; color: #f87171; margin-top: 0.75rem; text-align: center; display: none; }
+.w-error.visible { display: block; }
+</style>
+</head>
+<body>
+
+<!-- WELCOME SCREEN -->
+<div id="welcome-screen">
+  <div class="welcome-inner">
+    <span class="welcome-icon">🌍</span>
+    <div class="welcome-title">Vremea în Lume</div>
+    <div class="welcome-sub">Alege un oraș pentru a vedea condițiile meteo</div>
+    <div class="w-search-wrap">
+      <span class="w-search-icon">🔍</span>
+      <input class="w-search-input" id="w-search" type="text" placeholder="Caută orice oraș din lume..." autocomplete="off" />
+    </div>
+    <div class="w-suggestions" id="w-suggestions"></div>
+    <div class="w-error" id="w-error">Orașul nu a fost găsit. Încearcă alt termen.</div>
+    <div class="w-divider">sau alege rapid</div>
+    <div class="w-quick-label">Orașe populare</div>
+    <div class="w-chips">
+      <button class="w-chip" onclick="wSelectCity(44.3302,23.7949,'Craiova','România · Dolj')">🇷🇴 Craiova</button>
+      <button class="w-chip" onclick="wSelectCity(44.4323,26.1063,'București','România')">🇷🇴 București</button>
+      <button class="w-chip" onclick="wSelectCity(46.7712,23.6236,'Cluj-Napoca','România')">🇷🇴 Cluj</button>
+      <button class="w-chip" onclick="wSelectCity(45.7489,21.2087,'Timișoara','România')">🇷🇴 Timișoara</button>
+      <button class="w-chip" onclick="wSelectCity(48.8566,2.3522,'Paris','Franța')">🇫🇷 Paris</button>
+      <button class="w-chip" onclick="wSelectCity(51.5074,-0.1278,'Londra','Regatul Unit')">🇬🇧 Londra</button>
+      <button class="w-chip" onclick="wSelectCity(40.7128,-74.006,'New York','SUA')">🇺🇸 New York</button>
+      <button class="w-chip" onclick="wSelectCity(35.6762,139.6503,'Tokyo','Japonia')">🇯🇵 Tokyo</button>
+      <button class="w-chip" onclick="wSelectCity(48.1351,11.582,'München','Germania')">🇩🇪 München</button>
+      <button class="w-chip" onclick="wSelectCity(41.9028,12.4964,'Roma','Italia')">🇮🇹 Roma</button>
+      <button class="w-chip" onclick="wSelectCity(25.2048,55.2708,'Dubai','EAU')">🇦🇪 Dubai</button>
+      <button class="w-chip" onclick="wSelectCity(-33.8688,151.2093,'Sydney','Australia')">🇦🇺 Sydney</button>
+    </div>
+    <button class="w-locate-btn" onclick="wLocateMe()">📍 Folosește locația mea</button>
+  </div>
+</div>
+
+<div class="sky" id="sky"></div>
+<div class="stars" id="stars"></div>
+<div class="clouds">
+  <div class="cloud" style="width:300px;height:60px;top:8%;left:-300px;animation-duration:35s;animation-delay:-10s;opacity:0.5"></div>
+  <div class="cloud" style="width:200px;height:40px;top:18%;left:-200px;animation-duration:45s;animation-delay:-25s;opacity:0.3"></div>
+  <div class="cloud" style="width:250px;height:50px;top:30%;left:-250px;animation-duration:38s;animation-delay:-15s;opacity:0.4"></div>
+</div>
+
+<div class="container">
+  <!-- SEARCH BAR -->
+  <div class="search-bar">
+    <div class="search-input-wrap">
+      <span class="search-icon">🔍</span>
+      <input class="search-input" id="search-input" type="text" placeholder="Caută un alt oraș..." autocomplete="off" />
+      <div class="suggestions" id="suggestions"></div>
+    </div>
+    <button class="search-btn" id="search-btn" onclick="doSearch()">Caută</button>
+  </div>
+  <div class="search-error" id="search-error">Orașul nu a fost găsit. Încearcă alt nume.</div>
+
+  <!-- HEADER -->
+  <div class="header">
+    <div class="city-name" id="city-name">—</div>
+    <div class="country" id="city-country">—</div>
+  </div>
+
+  <!-- LOADING -->
+  <div class="loading-overlay" id="loading-overlay">
+    <div class="loading-spinner"></div>
+    <div style="color:var(--text-muted);font-size:0.85rem">Se încarcă datele...</div>
+  </div>
+
+  <!-- CONTENT -->
+  <div class="content" id="content">
+
+    <!-- MAIN CARD -->
+    <a class="main-card" id="main-card-link" href="#" target="_blank" rel="noopener">
+      <div class="gw-badge">🔍 Mai multe pe Google</div>
+      <div class="weather-main">
+        <div class="temp-block">
+          <div class="temperature" id="temp-display">—</div>
+          <div class="temp-unit-toggle">
+            <button class="unit-btn active" id="btn-c" onclick="event.preventDefault();setUnit('C')">°C</button>
+            <button class="unit-btn" id="btn-f" onclick="event.preventDefault();setUnit('F')">°F</button>
+          </div>
+        </div>
+        <div class="weather-icon-block">
+          <span class="weather-icon" id="main-icon">⏳</span>
+          <div class="condition-text" id="condition-text">Se încarcă...</div>
+        </div>
+      </div>
+      <div class="divider"></div>
+      <div class="stats-grid">
+        <div class="stat"><span class="stat-icon">💧</span><div class="stat-value" id="humidity">—</div><div class="stat-label">Umiditate</div></div>
+        <div class="stat"><span class="stat-icon">💨</span><div class="stat-value" id="wind">—</div><div class="stat-label">Vânt</div></div>
+        <div class="stat"><span class="stat-icon">🌡️</span><div class="stat-value" id="feels-like">—</div><div class="stat-label">Simțit</div></div>
+        <div class="stat"><span class="stat-icon">👁️</span><div class="stat-value" id="visibility">—</div><div class="stat-label">Vizibilitate</div></div>
+      </div>
+    </a>
+
+    <!-- SUN / MOON -->
+    <div class="sun-moon-bar">
+      <a class="sun-moon-card" id="sun-card-link" href="#" target="_blank" rel="noopener">
+        <div class="sun-moon-title">☀️ Soare</div>
+        <div class="sun-times">
+          <div class="sun-time-item"><span class="sun-time-label">Răsărit</span><span class="sun-time-val" id="sunrise">—</span></div>
+          <div class="sun-time-item"><span class="sun-time-label">Apus</span><span class="sun-time-val" id="sunset">—</span></div>
+        </div>
+        <div class="daylight-bar"><div class="daylight-fill" id="daylight-fill" style="width:0%"></div></div>
+        <div class="daylight-label" id="daylight-label">—</div>
+      </a>
+      <a class="sun-moon-card" href="https://www.google.com/search?q=faza+lunii+azi" target="_blank" rel="noopener">
+        <div class="sun-moon-title">🌙 Lună</div>
+        <div class="moon-content">
+          <svg class="moon-svg" width="52" height="52" viewBox="0 0 52 52" id="moon-svg"></svg>
+          <div>
+            <div class="moon-phase-name" id="moon-phase-name">—</div>
+            <div class="moon-illumination" id="moon-illumination">—</div>
+            <div class="moon-next" id="moon-next">—</div>
+          </div>
+        </div>
+      </a>
+    </div>
+
+    <!-- HOURLY 48h -->
+    <div class="section-label" style="margin-top:1.5rem;">Prognoză orară — 48 ore</div>
+    <div class="hourly-section">
+      <div class="hourly-tabs">
+        <button class="htab active" onclick="setHourlyView('temp')">🌡 Temperatură</button>
+        <button class="htab" onclick="setHourlyView('rain')">💧 Precipitații</button>
+        <button class="htab" onclick="setHourlyView('wind')">💨 Vânt</button>
+        <button class="htab" onclick="setHourlyView('humidity')">🌫 Umiditate</button>
+      </div>
+      <div class="hourly-scroll">
+        <div class="hourly-track" id="hourly-track"><div style="color:var(--text-muted);padding:1rem;font-size:0.85rem">Se încarcă...</div></div>
+      </div>
+    </div>
+
+    <!-- 5-DAY FORECAST -->
+    <div class="section-label">Prognoză 5 zile — apasă o zi pentru detalii</div>
+    <div class="forecast-row" id="forecast-row"></div>
+
+    <!-- DAY DETAIL PANEL (injected here) -->
+    <div id="day-detail-container"></div>
+
+    <div class="info-bar" style="margin-top:1rem;">
+      <div class="last-update"><span class="live-dot"></span><span id="update-time">Actualizare în curs...</span></div>
+      <button class="refresh-btn" id="refresh-btn" onclick="fetchWeather()">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/>
+          <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+        </svg>
+        Reîncarcă
+      </button>
+    </div>
+
+  </div>
+</div>
+
+<script>
+let currentLat = 44.3302, currentLon = 23.7949;
+let currentCityName = '', currentCityLabel = '';
+let unit = 'C', rawData = null, hourlyView = 'temp';
+let selectedDayIdx = null;
+const DAY_RO = ['Dum','Lun','Mar','Mie','Joi','Vin','Sâm'];
+const MONTH_RO = ['Ian','Feb','Mar','Apr','Mai','Iun','Iul','Aug','Sep','Oct','Nov','Dec'];
+
+function buildAPI(lat, lon) {
+  return `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}`
+    + `&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,visibility,is_day`
+    + `&hourly=temperature_2m,weather_code,precipitation_probability,precipitation,wind_speed_10m,relative_humidity_2m,is_day`
+    + `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,wind_speed_10m_max,precipitation_sum`
+    + `&wind_speed_unit=kmh&timezone=auto&forecast_days=5`;
+}
+
+function wmoIcon(code, isDay) {
+  if (code===0) return isDay?'☀️':'🌙';
+  if (code<=2) return isDay?'⛅':'🌤️';
+  if (code===3) return '☁️';
+  if (code<=49) return '🌫️';
+  if (code<=55) return '🌦️';
+  if (code<=67) return '🌧️';
+  if (code<=77) return '❄️';
+  if (code<=82) return '🌦️';
+  if (code<=86) return '🌨️';
+  if (code>=95) return '⛈️';
+  return '🌡️';
+}
+function wmoText(code) {
+  if (code===0) return 'Cer senin';
+  if (code<=2) return 'Parțial noros';
+  if (code===3) return 'Noros';
+  if (code<=49) return 'Ceață';
+  if (code<=55) return 'Burniță';
+  if (code<=67) return 'Ploaie';
+  if (code<=77) return 'Ninsoare';
+  if (code<=82) return 'Averse';
+  if (code<=86) return 'Averse de ninsoare';
+  if (code>=95) return 'Furtună';
+  return 'Variabil';
+}
+function fmtTemp(v) { return (unit==='C'?Math.round(v):Math.round(v*9/5+32))+'°'; }
+function setUnit(u) {
+  unit=u;
+  document.getElementById('btn-c').className='unit-btn'+(u==='C'?' active':'');
+  document.getElementById('btn-f').className='unit-btn'+(u==='F'?' active':'');
+  if(rawData) { renderData(rawData); if(selectedDayIdx!==null) showDayDetail(selectedDayIdx); }
+}
+function setHourlyView(v) {
+  hourlyView=v;
+  document.querySelectorAll('.htab').forEach((b,i)=>{
+    b.className='htab'+((['temp','rain','wind','humidity'][i]===v)?' active':'');
+  });
+  if(rawData) renderHourly(rawData);
+}
+
+/* ---- DAY DETAIL ---- */
+function showDayDetail(idx) {
+  selectedDayIdx = idx;
+  // update card highlights
+  document.querySelectorAll('.forecast-card').forEach((c,i)=>c.classList.toggle('active',i===idx));
+
+  const d = rawData;
+  const daily = d.daily;
+  const dayDate = new Date(daily.time[idx]+'T12:00:00');
+  const dayName = idx===0?'Azi':DAY_RO[dayDate.getDay()]+', '+dayDate.getDate()+' '+MONTH_RO[dayDate.getMonth()];
+  const icon = wmoIcon(daily.weather_code[idx], true);
+  const rain = daily.precipitation_sum ? (daily.precipitation_sum[idx]||0).toFixed(1) : '—';
+  const windMax = daily.wind_speed_10m_max ? Math.round(daily.wind_speed_10m_max[idx]) : '—';
+  const rainProb = daily.precipitation_probability_max[idx] || 0;
+
+  // Find hourly indexes for this day
+  const dayStr = daily.time[idx]; // "2026-06-04"
+  const hourIdxs = [];
+  d.hourly.time.forEach((t,i)=>{ if(t.startsWith(dayStr)) hourIdxs.push(i); });
+
+  const nowHour = new Date().getHours();
+  const isToday = idx===0;
+
+  let hoursHtml = '';
+  hourIdxs.forEach(i => {
+    const dt = new Date(d.hourly.time[i]);
+    const h = dt.getHours();
+    const hStr = h.toString().padStart(2,'0')+':00';
+    const ico = wmoIcon(d.hourly.weather_code[i], d.hourly.is_day[i]);
+    const tmp = fmtTemp(d.hourly.temperature_2m[i]);
+    const rn = d.hourly.precipitation_probability[i]||0;
+    const wd = Math.round(d.hourly.wind_speed_10m[i]);
+    const isCurrent = isToday && h === nowHour;
+    hoursHtml += `<div class="dd-hour${isCurrent?' current-hour':''}">
+      <div class="dd-hour-time">${isCurrent?'Acum':hStr}</div>
+      <span class="dd-hour-icon">${ico}</span>
+      <div class="dd-hour-temp">${tmp}</div>
+      ${rn>0?`<div class="dd-hour-rain">💧${rn}%</div>`:'<div class="dd-hour-rain" style="opacity:0">·</div>'}
+      <div class="dd-hour-wind">💨${wd}</div>
+    </div>`;
+  });
+
+  const container = document.getElementById('day-detail-container');
+  container.innerHTML = `<div class="day-detail">
+    <div class="day-detail-header">
+      <div class="day-detail-title">${icon} ${dayName} — ${wmoText(daily.weather_code[idx])}</div>
+      <button class="day-detail-close" onclick="closeDayDetail()">✕</button>
+    </div>
+    <div class="day-detail-stats">
+      <div class="dd-stat"><div class="dd-stat-val">${fmtTemp(daily.temperature_2m_max[idx])}</div><div class="dd-stat-label">Max</div></div>
+      <div class="dd-stat"><div class="dd-stat-val">${fmtTemp(daily.temperature_2m_min[idx])}</div><div class="dd-stat-label">Min</div></div>
+      <div class="dd-stat"><div class="dd-stat-val">${rainProb}%</div><div class="dd-stat-label">Ploaie</div></div>
+      <div class="dd-stat"><div class="dd-stat-val">${rain} mm</div><div class="dd-stat-label">Precipit.</div></div>
+      <div class="dd-stat"><div class="dd-stat-val">${windMax} km/h</div><div class="dd-stat-label">Vânt max</div></div>
+      <div class="dd-stat"><div class="dd-stat-val">${hourIdxs.length}h</div><div class="dd-stat-label">Date</div></div>
+    </div>
+    <div class="day-detail-scroll"><div class="day-detail-track">${hoursHtml}</div></div>
+  </div>`;
+
+  // Scroll to current hour if today
+  if (isToday) {
+    const cur = container.querySelector('.current-hour');
+    if (cur) setTimeout(()=>cur.scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'}),100);
+  }
+}
+
+function closeDayDetail() {
+  selectedDayIdx = null;
+  document.querySelectorAll('.forecast-card').forEach(c=>c.classList.remove('active'));
+  document.getElementById('day-detail-container').innerHTML='';
+}
+
+/* ---- SEARCH ---- */
+let searchTimeout = null;
+document.getElementById('search-input').addEventListener('input', function() {
+  clearTimeout(searchTimeout);
+  const q = this.value.trim();
+  if (q.length < 2) { hideSuggestions(); return; }
+  searchTimeout = setTimeout(() => fetchSuggestions(q), 350);
+});
+document.getElementById('search-input').addEventListener('keydown', function(e) {
+  if (e.key === 'Enter') doSearch();
+  if (e.key === 'Escape') hideSuggestions();
+});
+document.addEventListener('click', function(e) {
+  if (!e.target.closest('.search-input-wrap')) hideSuggestions();
+});
+async function fetchSuggestions(q) {
+  try {
+    const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=ro&format=json`);
+    const data = await res.json();
+    showSuggestions(data.results || []);
+  } catch(e) { hideSuggestions(); }
+}
+function showSuggestions(results) {
+  const box = document.getElementById('suggestions');
+  if (!results.length) { hideSuggestions(); return; }
+  box.innerHTML = results.map(r => {
+    const country = r.country || '';
+    const admin = r.admin1 ? ` · ${r.admin1}` : '';
+    return `<div class="suggestion-item" onclick="selectCity(${r.latitude},${r.longitude},'${r.name.replace(/'/g,"\\'")}','${(country+admin).replace(/'/g,"\\'")}')">
+      <span class="s-icon">📍</span><span>${r.name}</span>
+      <span class="s-country">${country}${admin}</span>
+    </div>`;
+  }).join('');
+  box.classList.add('visible');
+}
+function hideSuggestions() { document.getElementById('suggestions').classList.remove('visible'); }
+async function doSearch() {
+  const q = document.getElementById('search-input').value.trim();
+  if (!q) return;
+  hideError();
+  document.getElementById('search-btn').disabled = true;
+  try {
+    const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=1&language=ro&format=json`);
+    const data = await res.json();
+    if (!data.results || !data.results.length) { showError(); return; }
+    const r = data.results[0];
+    const admin = r.admin1 ? ` · ${r.admin1}` : '';
+    selectCity(r.latitude, r.longitude, r.name, (r.country||'')+admin);
+  } catch(e) { showError(); }
+  finally { document.getElementById('search-btn').disabled = false; }
+}
+function selectCity(lat, lon, name, label) {
+  hideSuggestions(); hideError();
+  document.getElementById('search-input').value = '';
+  currentLat=lat; currentLon=lon; currentCityName=name; currentCityLabel=label;
+  document.getElementById('city-name').textContent=name;
+  document.getElementById('city-country').textContent=label;
+  document.title=`Vremea în ${name}`;
+  document.getElementById('main-card-link').href=`https://www.google.com/search?q=${encodeURIComponent('vremea in '+name)}`;
+  document.getElementById('sun-card-link').href=`https://www.google.com/search?q=rasarit+apus+soare+${encodeURIComponent(name)}+azi`;
+  closeDayDetail();
+  fetchWeather();
+}
+function showError() { document.getElementById('search-error').classList.add('visible'); }
+function hideError() { document.getElementById('search-error').classList.remove('visible'); }
+
+/* ---- MOON ---- */
+function getMoonPhase(date) {
+  const known=new Date(2000,0,6,18,14,0), diff=(date-known)/(1000*60*60*24), cycle=29.53058867;
+  let age=((diff%cycle)+cycle)%cycle;
+  const illum=Math.round((1-Math.cos(2*Math.PI*age/cycle))/2*100);
+  let name,emoji;
+  if(age<1.85){name='Lună nouă';emoji='🌑';}
+  else if(age<7.38){name='Lună crescătoare';emoji='🌒';}
+  else if(age<9.22){name='Primul pătrar';emoji='🌓';}
+  else if(age<14.77){name='Lună gibboasă crescătoare';emoji='🌔';}
+  else if(age<16.61){name='Lună plină';emoji='🌕';}
+  else if(age<22.15){name='Lună gibboasă descrescătoare';emoji='🌖';}
+  else if(age<23.99){name='Ultimul pătrar';emoji='🌗';}
+  else{name='Lună descrescătoare';emoji='🌘';}
+  const daysToFull=age<14.77?Math.round(14.77-age):Math.round(cycle-age+14.77);
+  const daysToNew=age<0.5?0:Math.round(cycle-age);
+  return{age,illum,name,emoji,daysToFull,daysToNew};
+}
+function drawMoonSVG(illum,age){
+  const svg=document.getElementById('moon-svg'),cx=26,cy=26,r=22,waxing=age<14.77,pct=illum/100;
+  let path;
+  if(illum<3)path=`<circle cx="${cx}" cy="${cy}" r="${r}" fill="#1a2035" stroke="rgba(255,255,255,0.2)" stroke-width="1"/>`;
+  else if(illum>97)path=`<circle cx="${cx}" cy="${cy}" r="${r}" fill="#f5e642"/>`;
+  else{const termX=r*(1-2*pct),sweep=waxing?1:0,termSweep=waxing?0:1;path=`<path d="M ${cx} ${cy-r} A ${r} ${r} 0 0 ${sweep} ${cx} ${cy+r} A ${Math.abs(termX)} ${r} 0 0 ${termSweep} ${cx} ${cy-r} Z" fill="#f5e642"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>`;}
+  svg.innerHTML=`<circle cx="${cx}" cy="${cy}" r="${r}" fill="#0d1a2e"/>`+path;
+}
+function renderSunMoon(d){
+  const moon=getMoonPhase(new Date());
+  document.getElementById('moon-phase-name').textContent=moon.emoji+' '+moon.name;
+  document.getElementById('moon-illumination').textContent='Iluminare: '+moon.illum+'%';
+  const nxt=moon.age<14.77?(moon.daysToFull===0?'Lună plină azi':'Lună plină în '+moon.daysToFull+' zile'):(moon.daysToNew===0?'Lună nouă azi':'Lună nouă în '+moon.daysToNew+' zile');
+  document.getElementById('moon-next').textContent=nxt;
+  drawMoonSVG(moon.illum,moon.age);
+  if(!d.daily||!d.daily.sunrise)return;
+  const sr=new Date(d.daily.sunrise[0]),ss=new Date(d.daily.sunset[0]);
+  const fmt=dt=>dt.toLocaleTimeString('ro-RO',{hour:'2-digit',minute:'2-digit'});
+  document.getElementById('sunrise').textContent=fmt(sr);
+  document.getElementById('sunset').textContent=fmt(ss);
+  const dayMin=(ss-sr)/60000,h=Math.floor(dayMin/60),m=Math.round(dayMin%60);
+  document.getElementById('daylight-label').textContent=`Durată zi: ${h}h ${m}m`;
+  const now=new Date();
+  let pct=0;
+  if(now>=sr&&now<=ss)pct=((now-sr)/(ss-sr))*100;
+  else if(now>ss)pct=100;
+  document.getElementById('daylight-fill').style.width=pct.toFixed(1)+'%';
+}
+
+function renderHourly(d){
+  const track=document.getElementById('hourly-track'),now=new Date(),times=d.hourly.time;
+  let startIdx=0;
+  for(let i=0;i<times.length;i++){if(new Date(times[i])>=now){startIdx=i;break;}}
+  const end=Math.min(startIdx+48,times.length);
+  let html='';
+  for(let i=startIdx;i<end;i++){
+    const dt=new Date(times[i]),isNow=i===startIdx;
+    const hStr=dt.getHours().toString().padStart(2,'0')+':00';
+    const icon=wmoIcon(d.hourly.weather_code[i],d.hourly.is_day[i]);
+    let mainVal='',subVal='',subClass='';
+    if(hourlyView==='temp'){mainVal=fmtTemp(d.hourly.temperature_2m[i]);subVal=d.hourly.relative_humidity_2m[i]+'%';}
+    else if(hourlyView==='rain'){mainVal=(d.hourly.precipitation[i]||0).toFixed(1)+' mm';subVal=(d.hourly.precipitation_probability[i]||0)+'%';subClass='rain';}
+    else if(hourlyView==='wind'){mainVal=Math.round(d.hourly.wind_speed_10m[i])+' km/h';subVal=wmoText(d.hourly.weather_code[i]).substring(0,8);}
+    else{mainVal=d.hourly.relative_humidity_2m[i]+'%';subVal=fmtTemp(d.hourly.temperature_2m[i]);}
+    const dayLabel=dt.getHours()===0?`<div style="font-size:0.6rem;color:var(--accent2);margin-bottom:2px">${DAY_RO[dt.getDay()]}</div>`:'';
+    html+=`<div class="hour-card${isNow?' now':''}">
+      ${dayLabel}
+      <div class="hour-time">${isNow?'Acum':hStr}</div>
+      <span class="hour-icon">${icon}</span>
+      <div class="hour-temp">${mainVal}</div>
+      <div class="hour-sub ${subClass}">${subVal}</div>
+    </div>`;
+  }
+  track.innerHTML=html;
+  const nowEl=track.querySelector('.now');
+  if(nowEl)setTimeout(()=>nowEl.scrollIntoView({behavior:'smooth',inline:'start',block:'nearest'}),100);
+}
+
+function renderData(d){
+  const cur=d.current;
+  document.getElementById('temp-display').textContent=fmtTemp(cur.temperature_2m);
+  document.getElementById('main-icon').textContent=wmoIcon(cur.weather_code,cur.is_day);
+  document.getElementById('condition-text').textContent=wmoText(cur.weather_code);
+  document.getElementById('humidity').textContent=cur.relative_humidity_2m+'%';
+  document.getElementById('wind').textContent=Math.round(cur.wind_speed_10m)+' km/h';
+  document.getElementById('feels-like').textContent=fmtTemp(cur.apparent_temperature);
+  const vis=cur.visibility;
+  document.getElementById('visibility').textContent=vis>=1000?Math.round(vis/1000)+' km':vis+' m';
+  document.getElementById('sky').className='sky'+(cur.is_day===1?' day-mode':'');
+  document.getElementById('stars').style.opacity=cur.is_day===1?'0.15':'1';
+  renderSunMoon(d);
+  renderHourly(d);
+  // Render forecast cards
+  const daily=d.daily, fr=document.getElementById('forecast-row');
+  fr.innerHTML='';
+  for(let i=0;i<5;i++){
+    const date=new Date(daily.time[i]+'T12:00:00');
+    const dayName=i===0?'Azi':DAY_RO[date.getDay()];
+    const icon=wmoIcon(daily.weather_code[i],true);
+    const rain=daily.precipitation_probability_max[i];
+    const isActive=selectedDayIdx===i;
+    fr.innerHTML+=`<div class="forecast-card${isActive?' active':''}" onclick="toggleDayDetail(${i})">
+      <div class="forecast-day">${dayName}</div>
+      <span class="forecast-icon">${icon}</span>
+      <div class="forecast-high">${fmtTemp(daily.temperature_2m_max[i])}</div>
+      <div class="forecast-low">${fmtTemp(daily.temperature_2m_min[i])}</div>
+      ${rain>0?`<div class="forecast-rain">💧 ${rain}%</div>`:''}
+    </div>`;
+  }
+  // Re-render detail if a day was selected
+  if(selectedDayIdx!==null) showDayDetail(selectedDayIdx);
+  document.getElementById('update-time').textContent='Actualizat: '+new Date().toLocaleTimeString('ro-RO',{hour:'2-digit',minute:'2-digit'});
+}
+
+function toggleDayDetail(idx){
+  if(selectedDayIdx===idx){ closeDayDetail(); }
+  else{ showDayDetail(idx); }
+}
+
+async function fetchWeather(){
+  const btn=document.getElementById('refresh-btn'),overlay=document.getElementById('loading-overlay'),content=document.getElementById('content');
+  btn.classList.add('spinning'); overlay.classList.add('visible'); content.classList.add('fading');
+  try{
+    const res=await fetch(buildAPI(currentLat,currentLon));
+    rawData=await res.json();
+    renderData(rawData);
+  }catch(e){document.getElementById('condition-text').textContent='Eroare la încărcare';}
+  btn.classList.remove('spinning'); overlay.classList.remove('visible'); content.classList.remove('fading');
+}
+
+function createStars(){
+  const c=document.getElementById('stars');
+  for(let i=0;i<120;i++){
+    const s=document.createElement('div'); s.className='star';
+    const sz=Math.random()*2.5+0.5;
+    s.style.cssText=`width:${sz}px;height:${sz}px;top:${Math.random()*100}%;left:${Math.random()*100}%;--dur:${2+Math.random()*4}s;--delay:${-Math.random()*4}s;--base-opacity:${0.3+Math.random()*0.7}`;
+    c.appendChild(s);
+  }
+}
+
+createStars();
+setInterval(fetchWeather, 5*60*1000);
+
+/* ===== WELCOME SCREEN ===== */
+let wSearchTimeout=null;
+document.getElementById('w-search').addEventListener('input',function(){
+  clearTimeout(wSearchTimeout);
+  const q=this.value.trim();
+  if(q.length<2){wHideSug();return;}
+  wSearchTimeout=setTimeout(()=>wFetchSug(q),320);
+});
+document.getElementById('w-search').addEventListener('keydown',function(e){
+  if(e.key==='Escape')wHideSug();
+  if(e.key==='Enter'){const first=document.querySelector('.w-sug-item');if(first)first.click();}
+});
+async function wFetchSug(q){
+  try{
+    const res=await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=ro&format=json`);
+    const data=await res.json();
+    wShowSug(data.results||[]);
+  }catch(e){wHideSug();}
+}
+function wShowSug(results){
+  const box=document.getElementById('w-suggestions');
+  if(!results.length){wHideSug();return;}
+  box.innerHTML=results.map(r=>{
+    const region=[r.admin1,r.country].filter(Boolean).join(' · ');
+    return `<div class="w-sug-item" onclick="wSelectCity(${r.latitude},${r.longitude},'${r.name.replace(/'/g,"\\'")}','${region.replace(/'/g,"\\'")}')">
+      <span>📍</span><span class="w-sug-name">${r.name}</span>
+      <span class="w-sug-region">${region}</span>
+    </div>`;
+  }).join('');
+  box.classList.add('visible');
+}
+function wHideSug(){document.getElementById('w-suggestions').classList.remove('visible');}
+function wSelectCity(lat,lon,name,label){
+  wHideSug();
+  document.getElementById('w-error').classList.remove('visible');
+  currentLat=lat; currentLon=lon; currentCityName=name; currentCityLabel=label;
+  document.getElementById('city-name').textContent=name;
+  document.getElementById('city-country').textContent=label;
+  document.title=`Vremea în ${name}`;
+  document.getElementById('main-card-link').href=`https://www.google.com/search?q=${encodeURIComponent('vremea in '+name)}`;
+  document.getElementById('sun-card-link').href=`https://www.google.com/search?q=rasarit+apus+soare+${encodeURIComponent(name)}+azi`;
+  const ws=document.getElementById('welcome-screen');
+  ws.classList.add('hiding');
+  setTimeout(()=>{ws.style.display='none';},650);
+  fetchWeather();
+}
+function wLocateMe(){
+  if(location.protocol==='file:'){
+    document.getElementById('w-error').textContent='⚠️ Locația nu funcționează când fișierul e deschis direct din calculator (file://). Găzduiește site-ul online sau folosește un server local.';
+    document.getElementById('w-error').classList.add('visible'); return;
+  }
+  if(!navigator.geolocation){
+    document.getElementById('w-error').textContent='Geolocalizarea nu este disponibilă în browserul tău.';
+    document.getElementById('w-error').classList.add('visible'); return;
+  }
+  const btn=document.querySelector('.w-locate-btn');
+  btn.innerHTML='⏳ Se detectează locația...'; btn.disabled=true;
+
+  navigator.geolocation.getCurrentPosition(async pos=>{
+    const{latitude:lat,longitude:lon}=pos.coords;
+    try{
+      // Use Open-Meteo reverse geocoding — same API already used for search
+      const res=await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=&latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&count=1&language=ro&format=json`);
+      const data=await res.json();
+      if(data.results&&data.results.length){
+        const r=data.results[0];
+        const region=[r.admin1,r.country].filter(Boolean).join(' · ');
+        wSelectCity(lat,lon,r.name,region);
+      } else {
+        // Fallback: search nearby using big cities endpoint
+        const res2=await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=a&latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&count=1&language=ro&format=json`);
+        const data2=await res2.json();
+        if(data2.results&&data2.results.length){
+          const r=data2.results[0];
+          const region=[r.admin1,r.country].filter(Boolean).join(' · ');
+          wSelectCity(r.latitude,r.longitude,r.name,region);
+        } else {
+          wSelectCity(lat,lon,'Locația mea','Coordonate: '+lat.toFixed(2)+', '+lon.toFixed(2));
+        }
+      }
+    }catch(e){
+      // If API fails entirely, still load weather with raw coords
+      wSelectCity(lat,lon,'Locația mea','');
+    }
+  }, err=>{
+    btn.innerHTML='📍 Folosește locația mea'; btn.disabled=false;
+    const msgs={1:'Accesul la locație a fost refuzat. Permite locația în setările browserului.',2:'Locația nu a putut fi determinată. Încearcă din nou.',3:'Cererea a expirat. Încearcă din nou.'};
+    document.getElementById('w-error').textContent=msgs[err.code]||'Eroare necunoscută la accesarea locației.';
+    document.getElementById('w-error').classList.add('visible');
+  },{timeout:10000,maximumAge:60000});
+}
+</script>
+</body>
+</html>
